@@ -336,11 +336,23 @@ document.getElementById('stP').textContent = (LINES.reduce((a,l)=>a+l.pts,0)/100
 buildList();
 resize();
 
+function fitChina(){
+  const w = window.innerWidth, h = window.innerHeight;
+  let z;
+  if (w < 900) z = 3.45;
+  else if (w < 1200) z = 3.7;
+  else if (w < 1500) z = 4.05;
+  else z = 4.45;
+  if (h < 620) z -= 0.2;
+  view.z = z;
+  view.cx = 99.5;
+  view.cy = 35.3;
+  requestDraw();
+}
 function fitAll(tries){
   tries = tries || 0;
   if ((!W || !H) && tries < 30){ requestAnimationFrame(()=>fitAll(tries+1)); return; }
-  view.cx = 100.0; view.cy = 35.6; view.z = 4.20;
-  requestDraw();
+  fitChina();
   setTimeout(()=>document.getElementById('hint').classList.add('fade'), 7000);
 }
 requestAnimationFrame(()=>fitAll(0));
