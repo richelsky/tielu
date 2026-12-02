@@ -226,7 +226,7 @@ function tileImg(z, x, y){
   return it;
 }
 function drawSat(off){
-  const z = Math.max(3, Math.min(17, Math.round(view.z)));
+  const z = Math.max(3, Math.min(18, Math.round(view.z)));
   const scale = Math.pow(2, view.z - z);
   const ts = 256 * scale;
   const n = Math.pow(2, z);
@@ -313,7 +313,7 @@ function draw(){
 function zoomAt(mx, my, dz){
   const off = viewOffset();
   const wx = (mx - off.ox) / off.s, wy = (my - off.oy) / off.s;
-  view.z = Math.max(3, Math.min(13, view.z + dz));
+  view.z = Math.max(3, Math.min(18, view.z + dz));
   const s2 = worldScale();
   const [lng, lat] = unproject((W/2 - (mx - wx*s2)) / s2, (H/2 - (my - wy*s2)) / s2);
   view.cx = lng; view.cy = lat;
@@ -370,7 +370,7 @@ hitsEl.addEventListener('click', e => {
   if (!d) return;
   hitsEl.style.display = 'none';
   qEl.value = d.dataset.n;
-  view.z = Math.max(view.z, 9);
+  view.z = Math.max(view.z, 14);
   view.cx = +d.dataset.lng; view.cy = +d.dataset.lat;
   requestDraw();
 });
@@ -411,7 +411,7 @@ function focusLine(l){
   const padL = window.innerWidth > 720 ? 290 : 20, padR = 40, padT = 70, padB = 50;
   const aw = Math.max(80, W - padL - padR), ah = Math.max(80, H - padT - padB);
   const [x0, y0] = project(b[0], b[3]), [x1, y1] = project(b[2], b[1]);
-  const z = Math.max(3, Math.min(11, Math.log2(Math.min(aw/Math.max(x1-x0,1e-3), ah/Math.max(y1-y0,1e-3)))));
+  const z = Math.max(3, Math.min(17, Math.log2(Math.min(aw/Math.max(x1-x0,1e-3), ah/Math.max(y1-y0,1e-3)))));
   view.z = z;
   const s = worldScale();
   const px = (x0+x1)/2*s, py = (y0+y1)/2*s;
