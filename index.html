@@ -55,7 +55,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#fff;
 .li .sw{width:12px;height:4px;border-radius:2px;flex:none}
 .li.on{background:#eef4f9;color:var(--ink);font-weight:600}
 .li.more{color:var(--ink3);font-size:11px;cursor:default}
-#detail{position:absolute;right:18px;top:16px;width:230px;z-index:26;background:var(--panel);
+#detail{position:absolute;right:18px;top:62px;width:230px;z-index:26;background:var(--panel);
   border:1px solid rgba(20,32,48,.09);border-radius:14px;box-shadow:0 12px 34px -12px rgba(20,32,48,.2);
   padding:13px 14px;display:none}
 #detail.show{display:block}
@@ -63,6 +63,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#fff;
 #detail .coord{font-size:10.5px;color:var(--ink3);margin:5px 0 0;font-variant-numeric:tabular-nums}
 #detail .close{position:absolute;right:9px;top:8px;width:20px;height:20px;line-height:18px;text-align:center;
   color:var(--ink3);cursor:pointer;border-radius:5px;font-size:15px}
+#satBtn{position:absolute;right:18px;top:16px;z-index:27;display:flex;align-items:center;gap:6px;
+  padding:6px 11px;border-radius:9px;background:var(--panel);border:1px solid rgba(20,32,48,.12);
+  box-shadow:0 6px 16px -8px rgba(20,32,48,.3);cursor:pointer;font-size:12px;color:var(--ink2);
+  user-select:none;transition:.15s}
+#satBtn:hover{border-color:rgba(20,32,48,.22);color:var(--ink)}
+#satBtn.on{background:#22303f;color:#fff;border-color:#22303f}
+#satBtn i{width:9px;height:9px;border-radius:50%;border:1.6px solid currentColor;opacity:.7}
+#satBtn.on i{background:#7dd3a0;border-color:#7dd3a0;opacity:1}
 #legend{position:absolute;right:18px;bottom:18px;z-index:24;background:var(--panel);
   border:1px solid rgba(20,32,48,.09);border-radius:11px;padding:9px 12px;font-size:10.5px;color:var(--ink2);
   box-shadow:0 8px 24px -12px rgba(20,32,48,.24)}
@@ -101,6 +109,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#fff;
   <div id="list"></div>
 </aside>
 <div id="detail"><div class="close">×</div><h2 id="dname"></h2><div class="coord" id="dcoord"></div></div>
+<div id="satBtn"><i></i><span>卫星</span></div>
 <div id="legend">
   <div><i style="background:#d35400"></i>高速铁路</div>
   <div><i style="background:#4a5a6e"></i>普速干线</div>
@@ -167,10 +176,50 @@ function lineWidth(l){
   if (l.group === '高') return view.z > 6 ? 2.4 : 1.7;
   return view.z > 7 ? 1.6 : 1.1;
 }
+const SAT_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+let satOn = false;
+const tileCache = new Map();
+function tileImg(z, x, y){
+  const key = z + '/' + x + '/' + y;
+  let it = tileCache.get(key);
+  if (it) return it;
+  const img = new Image();
+  img.referrerPolicy = 'no-referrer';
+  it = { img, ok:false, fail:false };
+  tileCache.set(key, it);
+  img.onload = () => { it.ok = true; requestDraw(); };
+  img.onerror = () => { it.fail = true; };
+  img.src = SAT_URL.replace('{z}', z).replace('{y}', y).replace('{x}', x);
+  return it;
+}
+function drawSat(off){
+  const z = Math.max(3, Math.min(17, Math.round(view.z)));
+  const scale = Math.pow(2, view.z - z);
+  const ts = 256 * scale;
+  const n = Math.pow(2, z);
+  const x0 = Math.floor(-off.ox / ts), x1 = Math.ceil((W - off.ox) / ts);
+  const y0 = Math.floor(-off.oy / ts), y1 = Math.ceil((H - off.oy) / ts);
+  for (let ty = y0; ty <= y1; ty++){
+    if (ty < 0 || ty >= n) continue;
+    for (let tx = x0; tx <= x1; tx++){
+      const wx = ((tx % n) + n) % n;
+      const it = tileImg(z, wx, ty);
+      if (!it.ok) continue;
+      ctx.drawImage(it.img, tx*ts + off.ox - 0.5, ty*ts + off.oy - 0.5, ts + 1, ts + 1);
+    }
+  }
+}
+
 function draw(){
   if (!W) return;
   ctx.clearRect(0, 0, W, H);
   const off = viewOffset();
+
+  if (satOn){
+    drawSat(off);
+    ctx.fillStyle = 'rgba(255,255,255,.22)';
+    ctx.fillRect(0, 0, W, H);
+  }
 
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   // 支线先画，干线压上面
@@ -365,6 +414,15 @@ function fitAll(tries){
 }
 requestAnimationFrame(()=>fitAll(0));
 setTimeout(()=>{ const el=document.getElementById('loading'); if(el){ el.classList.add('done'); setTimeout(()=>el.remove(), 500); } }, 60);
+
+window.addEventListener('keydown', e => { if ((e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey) satBtn.click(); });
+const satBtn = document.getElementById('satBtn');
+satBtn.onclick = () => {
+  satOn = !satOn;
+  satBtn.classList.toggle('on', satOn);
+  document.body.style.background = satOn ? '#20262e' : '#fff';
+  requestDraw();
+};
 
 const panel = document.getElementById('panel'), toggle = document.getElementById('toggle');
 toggle.onclick = () => panel.classList.toggle('hide');
