@@ -10,4 +10,4 @@
 - 零外部依赖，单文件可直接离线打开
 
 数据来源 OpenStreetMap（2026-12-01 全量提取），ODbL 授权
-卫星影像 Esri World Imagery，仅作底图参考
+卫星影像高德，已做 GCJ-02 纠偏

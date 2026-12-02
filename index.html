@@ -176,8 +176,43 @@ function lineWidth(l){
   if (l.group === '高') return view.z > 6 ? 2.4 : 1.7;
   return view.z > 7 ? 1.6 : 1.1;
 }
-const SAT_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-let satOn = false;
+const SAT_HOSTS = ['https://wprd01.is.autonavi.com','https://wprd02.is.autonavi.com','https://wprd03.is.autonavi.com','https://wprd04.is.autonavi.com'];
+const SAT_PATH = '/appmaptile?x={x}&y={y}&z={z}&lang=zh_cn&size=1&scl=1&style=6';
+const SPI = Math.PI, SA = 6378245.0, SEE = 0.00669342162296594323;
+function outCN(lng, lat){ return lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271; }
+function tLat(x, y){
+  let r = -100 + 2*x + 3*y + 0.2*y*y + 0.1*x*y + 0.2*Math.sqrt(Math.abs(x));
+  r += (20*Math.sin(6*x*SPI) + 20*Math.sin(2*x*SPI)) * 2/3;
+  r += (20*Math.sin(y*SPI) + 40*Math.sin(y/3*SPI)) * 2/3;
+  r += (160*Math.sin(y/12*SPI) + 320*Math.sin(y*SPI/30)) * 2/3;
+  return r;
+}
+function tLng(x, y){
+  let r = 300 + x + 2*y + 0.1*x*x + 0.1*x*y + 0.1*Math.sqrt(Math.abs(x));
+  r += (20*Math.sin(6*x*SPI) + 20*Math.sin(2*x*SPI)) * 2/3;
+  r += (20*Math.sin(x*SPI) + 40*Math.sin(x/3*SPI)) * 2/3;
+  r += (150*Math.sin(x/12*SPI) + 300*Math.sin(x/30*SPI)) * 2/3;
+  return r;
+}
+function wgs2gcj(lng, lat){
+  if (outCN(lng, lat)) return [lng, lat];
+  let dLat = tLat(lng-105, lat-35), dLng = tLng(lng-105, lat-35);
+  const rad = lat / 180 * SPI;
+  let magic = Math.sin(rad); magic = 1 - SEE*magic*magic;
+  const sq = Math.sqrt(magic);
+  dLat = (dLat*180) / ((SA*(1-SEE)) / (magic*sq) * SPI);
+  dLng = (dLng*180) / (SA/sq * Math.cos(rad) * SPI);
+  return [lng + dLng, lat + dLat];
+}
+function gcj2wgs(lng, lat){
+  let wl = lng, wa = lat;
+  for (let i = 0; i < 3; i++){
+    const g = wgs2gcj(wl, wa);
+    wl -= (g[0] - lng); wa -= (g[1] - lat);
+  }
+  return [wl, wa];
+}
+let satOn = location.search.indexOf('sat=1') >= 0;
 const tileCache = new Map();
 function tileImg(z, x, y){
   const key = z + '/' + x + '/' + y;
@@ -189,7 +224,8 @@ function tileImg(z, x, y){
   tileCache.set(key, it);
   img.onload = () => { it.ok = true; requestDraw(); };
   img.onerror = () => { it.fail = true; };
-  img.src = SAT_URL.replace('{z}', z).replace('{y}', y).replace('{x}', x);
+  const host = SAT_HOSTS[(x + y) % SAT_HOSTS.length];
+  img.src = host + SAT_PATH.replace('{x}', x).replace('{y}', y).replace('{z}', z);
   return it;
 }
 function drawSat(off){
@@ -205,7 +241,14 @@ function drawSat(off){
       const wx = ((tx % n) + n) % n;
       const it = tileImg(z, wx, ty);
       if (!it.ok) continue;
-      ctx.drawImage(it.img, tx*ts + off.ox - 0.5, ty*ts + off.oy - 0.5, ts + 1, ts + 1);
+      // 该瓦片中心在 GCJ-02 与 WGS84 下的偏差，用来把影像拉回真实位置
+      const glng = (wx + 0.5) / n * 360 - 180;
+      const glat = Math.atan(Math.sinh(Math.PI * (1 - 2*(ty + 0.5)/n))) * 180 / Math.PI;
+      const w = gcj2wgs(glng, glat);
+      const p1 = project(glng, glat), p2 = project(w[0], w[1]);
+      const s2 = Math.pow(2, view.z);
+      const dx = (p2[0] - p1[0]) * s2, dy = (p2[1] - p1[1]) * s2;
+      ctx.drawImage(it.img, tx*ts + off.ox + dx - 0.5, ty*ts + off.oy + dy - 0.5, ts + 1, ts + 1);
     }
   }
 }
@@ -217,7 +260,7 @@ function draw(){
 
   if (satOn){
     drawSat(off);
-    ctx.fillStyle = 'rgba(255,255,255,.22)';
+    ctx.fillStyle = 'rgba(255,255,255,.14)';
     ctx.fillRect(0, 0, W, H);
   }
 
@@ -413,14 +456,16 @@ function fitAll(tries){
   setTimeout(()=>document.getElementById('hint').classList.add('fade'), 7000);
 }
 requestAnimationFrame(()=>fitAll(0));
+window.addEventListener('load', ()=>{ setTimeout(fitChina, 120); });
 setTimeout(()=>{ const el=document.getElementById('loading'); if(el){ el.classList.add('done'); setTimeout(()=>el.remove(), 500); } }, 60);
 
 window.addEventListener('keydown', e => { if ((e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey) satBtn.click(); });
 const satBtn = document.getElementById('satBtn');
+if (satOn){ satBtn.classList.add('on'); document.body.style.background = '#eef2f6'; }
 satBtn.onclick = () => {
   satOn = !satOn;
   satBtn.classList.toggle('on', satOn);
-  document.body.style.background = satOn ? '#20262e' : '#fff';
+  document.body.style.background = satOn ? '#eef2f6' : '#fff';
   requestDraw();
 };
 
